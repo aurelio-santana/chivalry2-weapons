@@ -68,4 +68,4 @@ The weapon class maps 1:1 with the json files.
 
 Changelog.txt will contain a readable set of stat changes.
 
-`ingest-new-data.bat` processes measurements from `raw_data/range_test_iterations/` and writes the range statistics to `processed_data/range-output.json`.
+`ingest-new-data.bat` processes WeaponLength measurements from `raw_data/range_test_iterations/` and writes the range statistics to `processed_data/range-output.json`.
