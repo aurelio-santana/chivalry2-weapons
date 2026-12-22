@@ -4,10 +4,10 @@ import os
 import copy
 from typing import Callable
 
-from common import VALID_ATTACKS, write_dicts_to_csv
+from common import LEGACY_ATTACKS, write_dicts_to_csv
 
 # slashHeavy, stabHeavy, and overheadHeavy get filtered out, because after processing they are nested under the heavy key
-VALID_PROCESSED_ATTACKS = list(filter(lambda name: not name.endswith("Heavy") ,VALID_ATTACKS))
+VALID_PROCESSED_ATTACKS = [name for name in LEGACY_ATTACKS if not name.endswith("Heavy")]
 
 MATCHUP_STAT_WEIGHTS = {
     # Riposte replaces windup when riposting. 
@@ -94,6 +94,8 @@ def calculate_matchup(weapon, other_weapon):
     calculate_stamina_damage_output(weapon, other_weapon)
 
     for attack_name in VALID_PROCESSED_ATTACKS:
+        if not MATCHUP_ATTACK_WEIGHTS[attack_name]:
+            continue
         attack = weapon["attacks"][attack_name]
         other_attack = other_weapon["attacks"][attack_name]
         matchup += calculate_matchup_stats(weapon, other_weapon, attack_name, attack, other_attack)
@@ -174,7 +176,7 @@ def apply_to_all_attacks(weapon: dict, func: Callable[[dict], None]) -> None:
         if attack_name in ["slash", "overhead", "stab", "average"]:
             func(attack["light"])
             func(attack["heavy"])
-        else:
+        elif attack_name in VALID_PROCESSED_ATTACKS:
             func(attack)
         
 if __name__ == '__main__':

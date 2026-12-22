@@ -15,6 +15,10 @@ def make_stamina_damage(weapon):
     damage_type = weapon["damageType"]
 
     def add_stamina_damage(attack, damage_type: str):
+        if attack.get("damage", -1) < 0:
+            # A missing damage value is not negative stamina damage.
+            attack.pop("staminaDamage", None)
+            return
         attack_damage_type = attack["damageTypeOverride"] if "damageTypeOverride" in attack else damage_type
         attack["staminaDamage"] = stamina_damage(attack["damage"], attack_damage_type)
 
@@ -23,8 +27,8 @@ def make_stamina_damage(weapon):
             # average attack is calculated later
             continue
         if attack in ["slash", "overhead", "stab"]:
-            add_stamina_damage(attack_data["light"], damage_type)
-            add_stamina_damage(attack_data["heavy"], damage_type)
+            add_stamina_damage(attack_data.get("light", {}), damage_type)
+            add_stamina_damage(attack_data.get("heavy", {}), damage_type)
         else:
             add_stamina_damage(attack_data, damage_type)
 

@@ -5,7 +5,8 @@ import os
 from collections.abc import Mapping
 import argparse
 
-from common import write_dicts_to_csv, VALID_ATTACKS
+from pathlib import Path
+from common import LEGACY_ATTACKS, SWINGS
 from derived_stats import make_average_attack, make_stamina_damage
 
 def seconds_to_millis(n):
@@ -41,101 +42,96 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("-i", "--input_json", required=True, help="Path to the input JSON file")
     parser.add_argument("-o", "--output_dir", required=True, help="Path to the output directory")
-    parser.add_argument("-c", "--changelog_location", required=True, help="Path to output the changelog json")
+    parser.add_argument("-c", "--changelog_location", required=True, help="Text changelog path")
+    parser.add_argument("--context", type=Path,
+                        help="Raw roots, global defaults and compound rows (default: beside changelog)")
     args = parser.parse_args()
-
-    base_defaults = {}
-    attack_defaults = {}
-    weapon_defaults = {}
-    weapons = {}
-
-    data = fetch_data(args.input_json)[0]["Rows"]
-
-    for name, item in data.items():
-        process_item(name, item, base_defaults, attack_defaults, weapon_defaults, weapons)
-
-    apply_defaults(weapons, attack_defaults)
-
+    rows = fetch_data(args.input_json)[0]["Rows"]
+    weapons, context = collect_abilities(rows)
+    context_path = args.context or Path(args.changelog_location).with_name("ability-context.json")
+    context_path.parent.mkdir(parents=True, exist_ok=True)
     write_to_file(list(weapons.values()), args.output_dir, args.changelog_location)
+    context_path.write_text(json.dumps(context, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
 
 def lowercase_first_char(in_str):
     return in_str[0].lower() + in_str[1:]
 
+
 def fetch_data(path):
-    with open(path) as user_file:
-      return json.load(user_file)
+    with open(path, encoding="utf-8-sig") as user_file:
+        return json.load(user_file)
 
-def clean_item(item):#, VALID_STATS):
-    return {lowercase_first_char(key): item[key] for key in item.keys()}#VALID_STATS}
 
-def process_item(name, item, base_defaults, attack_defaults, weapon_defaults, weapons):
-    name_parts = name.split('.')
-    item = clean_item(item)#, VALID_STATS)
-    attack_type = lowercase_first_char(name_parts[1]) if len(name_parts) > 1 else None
+def collect_abilities(rows):
+    """Keep every row. Only direct owner.action rows belong in a weapon's attacks."""
+    weapons = {}
+    context = {"roots": {}, "defaults": {}, "compound": {}}
+    owners = {}
+    for key, raw in rows.items():
+        parts = key.split(".")
+        if len(parts) == 1:
+            context["roots"][key] = raw
+            continue
+        if len(parts) > 2:
+            # The meaning of the third segment is unknown. Never overwrite a direct row.
+            context["compound"][key] = raw
+            continue
+        owner, kind = parts
+        if owner == "Default":
+            context["defaults"][key] = raw
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9_]+", owner) or not kind:
+            raise ValueError(f"Invalid ability key: {key}")
+        name = owner.removeprefix("Weapon_")
+        filename = pascal_to_camel(name)
+        if not name or owners.setdefault(filename, owner) != owner:
+            raise ValueError(f"Ambiguous weapon filename for {key}")
+        weapon = weapons.setdefault(name, {"name": name, "attacks": {}})
+        attacks = weapon["attacks"]
+        ability = lowercase_first_char(kind)
+        defaults = rows.get("Default." + kind, {})
+        legacy = ability in LEGACY_ATTACKS
+        item = transform(raw, legacy)
+        fallback = transform(defaults, legacy)
+        for field, value in item.items():
+            if value == -1 and field in fallback:
+                item[field] = fallback[field]
 
-    if attack_type and attack_type not in VALID_ATTACKS: 
-        return
+        swing = ability.removesuffix("Heavy")
+        if swing in SWINGS:
+            group = attacks.setdefault(swing, {})
+            strength = "light" if ability == swing else "heavy"
+            if strength in group:
+                raise ValueError(f"Duplicate swing: {key}")
+            group[strength] = item
+        else:
+            if ability == "average" or ability in attacks:
+                raise ValueError(f"Reserved or duplicate ability: {key}")
+            attacks[ability] = item
+    return weapons, context
 
-    if name_parts[0] == 'Default':
-        process_default_item(name_parts, attack_type, item, base_defaults, attack_defaults)
-    else:
-        process_weapon_item(name_parts, attack_type, item, weapon_defaults, weapons)
 
-def process_default_item(name_parts, attack_type, item, base_defaults, attack_defaults):
-    if len(name_parts) == 1:
-        base_defaults = item
-    else:
-        attack_defaults = process_attack(attack_type, item, attack_defaults)
+def transform(row, legacy):
+    item = {lowercase_first_char(key): value for key, value in row.items()}
+    for field, convert in STAT_TRANSFORMS.items():
+        if field in item:
+            item[field] = convert(item[field])
+    # Preserve upstream substitutions only for the ten original attack kinds.
+    if legacy:
+        for field, source in STAT_FALLBACKS.items():
+            if field in item and item[field] in (-1, 0) and source in item:
+                item[field] = item[source]
+    return item
 
-def process_weapon_item(name_parts, attack_type, item, weapon_defaults, weapons):
-    if len(name_parts) == 1:
-        weapon_defaults[name_parts[0]] = item
-    else:
-        weapon_name = name_parts[0].replace("Weapon_", "")
-        
-
-        if weapon_name not in weapons:
-            weapons[weapon_name] = {"name": weapon_name, "attacks": {}}
-        weapons[weapon_name]["attacks"] = process_attack(attack_type, item, weapons[weapon_name]["attacks"])
-
-def process_attack(attack_type, item, attacks):
-    if "Heavy" in attack_type:
-        attack_type = attack_type.replace("Heavy", "")
-        if attack_type not in attacks:
-            attacks[attack_type] = {"light": {}, "heavy": {}}
-        attacks[attack_type]["heavy"] = apply_stat_transforms(item)
-    elif attack_type in ["slash", "overhead", "stab"]:
-        if attack_type not in attacks:
-            attacks[attack_type] = {"light": {}, "heavy": {}}
-        attacks[attack_type]["light"] = apply_stat_transforms(item)
-    else:
-        if attack_type not in attacks:
-            attacks[attack_type] = {}
-        attacks[attack_type] = apply_stat_transforms(item)
-    return attacks
 
 def derive_stats(weapon):
-    if "slash" not in weapon["attacks"]:
-        return 
-
-    if "id" in weapon:
+    attacks = weapon["attacks"]
+    if "id" in weapon and "damageType" in weapon:
         make_stamina_damage(weapon)
+    if all(attacks.get(s, {}).get(t) for s in SWINGS for t in ("light", "heavy")):
+        make_average_attack(weapon)
 
-    make_average_attack(weapon)
-
-def apply_defaults(weapons, attack_defaults):
-    for weapon, weapon_data in weapons.items():
-        for attack, attack_data in weapon_data["attacks"].items():
-            if attack in ["slash", "overhead", "stab"]:
-                for attack_subtype, item in attack_data.items():
-                    for key in item.keys():
-                        if item[key] == -1:
-                            item[key] = attack_defaults[attack][attack_subtype][key]
-            else:
-                for key in attack_data.keys():
-                    if attack_data[key] == -1:
-                        if key in attack_defaults.get(attack, {}):
-                            attack_data[key] = attack_defaults[attack][key]
 
 def write_to_file(data, foldername, changelog_location):
     try:
@@ -143,7 +139,6 @@ def write_to_file(data, foldername, changelog_location):
             os.mkdir(foldername)
 
         changelog = {}
-        merged_weapons = []
         for weapon in data:
             path = foldername + "/" + pascal_to_camel(weapon["name"]) + ".json"
             weapon["name"] = adapt_name(weapon["name"])
@@ -152,14 +147,11 @@ def write_to_file(data, foldername, changelog_location):
             if exists:
                 existing_data = fetch_data(path)
 
-            with open(path, 'w') as outfile:
-                (changes, merged) = deep_merge(weapon["name"], existing_data, weapon)
-                derive_stats(merged)
-                if len(changes) > 0:
-                    changelog[weapon["name"]] = changes
-                merged["name"] = pascal_to_space(weapon["name"])
-                merged_weapons.append(merged)
-                json.dump(merged, outfile, indent=2)
+            changes, merged = deep_merge(weapon["name"], existing_data, weapon)
+            derive_stats(merged)
+            if changes:
+                changelog[weapon["name"]] = changes
+            Path(path).write_text(json.dumps(merged, indent=2), encoding="utf-8")
 
         for (name, changes) in changelog.items():
             for change in changes:
@@ -174,7 +166,7 @@ def write_to_file(data, foldername, changelog_location):
                 new_string = str(change['new']) if not isinstance(change['new'], dict) else json.dumps(change['new'], indent=12)
                 changelog_text += "\t" + '.'.join(change['path']) + ": " + str(change['old']) + " -> " + new_string + "\n"
 
-        with open(changelog_location, 'w') as changelog_file: 
+        with open(changelog_location, "w", encoding="utf-8") as changelog_file:
             changelog_file.write(changelog_text)
 
     except IOError as e:
@@ -187,21 +179,6 @@ def pascal_to_camel(s):
 
 def pascal_to_space(s):
     return re.sub(r'(?<!^)(?=[A-Z])', ' ', s).replace("  ", " ")
-
-def apply_stat_transforms(data):
-    for key, value in data.items():
-        if key in STAT_TRANSFORMS:
-            data[key] = STAT_TRANSFORMS[key](value)
-    
-    # after applying transformations, apply fallbacks
-    for key, value in data.items():
-        if value in [-1, 0]:
-            if key in STAT_FALLBACKS:
-                data[key] = data[STAT_FALLBACKS[key]]
-            else:
-                print("WARNING: -1 or 0 value found for " + key)
-
-    return data
 
 def deep_merge(name, dict1, dict2, path=None):
     "Deeply merge two dictionaries and print out the differences."

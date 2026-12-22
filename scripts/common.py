@@ -1,6 +1,12 @@
 import csv
 
-VALID_ATTACKS = ["slash", "slashHeavy", "overhead","overheadHeavy", "stab", "stabHeavy", "throw", "special", "sprintAttack", "sprintCharge"]
+# The importer discovers actions from Rows. This list only identifies old
+# timing conventions and the restricted set used by the matchup model.
+SWINGS = ("slash", "overhead", "stab")
+LEGACY_ATTACKS = (
+    "slash", "slashHeavy", "overhead", "overheadHeavy", "stab", "stabHeavy",
+    "throw", "special", "sprintAttack", "sprintCharge",
+)
 
 
 def write_dicts_to_csv(data, csv_file_path, keys = None):

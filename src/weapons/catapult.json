@@ -1,0 +1,36 @@
+{
+  "name": "Catapult",
+  "attacks": {
+    "shootCatapult": {
+      "holding": -1,
+      "windup": -1,
+      "release": 600.0,
+      "recovery": -1,
+      "combo": -1,
+      "riposte": -1,
+      "feint": -1.0,
+      "thwack": -1,
+      "hitSuccess": -1.0,
+      "blocked": -1.0,
+      "worldHit": -1.0,
+      "damage": 85.0,
+      "staminaCost": -1.0,
+      "playRate": -1.0,
+      "drawStrength": -1.0,
+      "worldHitStartPercentage": -1.0,
+      "worldHitStopPercentage": -1.0,
+      "turnLimitStrength": -1.0,
+      "verticalTurnLimitStrength": -1.0,
+      "reverseTurnLimitStrength": -1.0,
+      "thwackOnHit": -1,
+      "hitSuccessOnHit": -1,
+      "direction": "-1",
+      "altDirection": "-1",
+      "cooldown": -1.0,
+      "weaponTipCheckReverse": -1,
+      "weaponTipCheckReverseAlt": -1,
+      "weaponTipCheckDisable": -1,
+      "comboFromBlocked": -1.0
+    }
+  }
+}
