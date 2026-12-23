@@ -4,6 +4,7 @@ import csv
 from importlib import import_module
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -107,6 +108,57 @@ class DerivedStatsTests(unittest.TestCase):
                 path.write_text(json.dumps(partial), encoding="utf-8")
                 ranges.update_json_with_ranges(str(path), {k: float(v) for k, v in row.items()})
                 self.assertEqual(audit.read(path), original, path.name)
+
+
+class CalculationReportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.records = audit.trace(audit.inputs(ROOT))
+        cls.cli = [sys.executable, "-B", str(ROOT / "scripts/audit_data.py"), "--calculations"]
+
+    def test_calculation_totals(self):
+        report = json.loads(subprocess.check_output(self.cli))
+        self.assertEqual(report, audit.calculation_summary(self.records))
+        self.assertEqual(report["outcomes"], {
+            "complete_mean": 2000, "indicator": 44, "mixed_markers": 231,
+            "all_markers": 1357, "stamina_estimate": 611, "retained": 216,
+        })
+        self.assertEqual(report["staminaByDamageType"], {"Cut": 261, "Blunt": 195, "Chop": 155})
+        self.assertEqual(sum(report["mixedByField"].values()), 231)
+        self.assertEqual(sum(report["retainedByProfile"].values()), 216)
+
+    def test_mixed_mean_preserves_stored_value(self):
+        path = "longsword.attacks.average.light.reverseTurnLimitStrength"
+        item = json.loads(subprocess.check_output(self.cli + ["--field", path, "--classify"]))
+        self.assertEqual(item.pop("calculation"), {
+            "status": "mixed_markers", "indicator": False, "inputValues": [50, 50, -1], "result": None,
+        })
+        self.assertEqual(item, audit.annotate(self.records[path]))
+        self.assertEqual(item["value"], 33)
+
+    def test_every_calculation_against_inputs(self):
+        for record in self.records.values():
+            if record["source"] not in ("DERIVED", "RETAINED"):
+                continue
+            info = audit.calculation(self.records, record)
+            if record["source"] == "RETAINED":
+                self.assertEqual(info, {"status": "retained", "result": None})
+                continue
+            values = info["inputValues"]
+            if record["rule"] == "stamina_damage":
+                damage, kind = values
+                factor = {"Cut": 1, "Chop": 1.1, "Blunt": 1.25}[kind]
+                self.assertEqual(info["result"], damage * 0.3 * factor, record["path"])
+            elif -1 in values or info["indicator"]:
+                self.assertIsNone(info["result"], record["path"])
+            else:
+                self.assertEqual(info["result"], (values[0] + values[1] + values[2]) / 3)
+
+    def test_ambiguous_summary_options(self):
+        for flag in ("--catalog", "--fingerprints", "--inheritance"):
+            result = subprocess.run(self.cli + [flag], capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b"--calculations", result.stderr)
 
 
 if __name__ == "__main__":

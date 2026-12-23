@@ -9,7 +9,7 @@ import sys
 
 from common import LEGACY_ATTACKS, SWINGS
 from derived_stats import stamina_damage
-from field_catalog import annotate, catalog
+from field_catalog import FIELDS, annotate, catalog
 from process_range_save import AttackStats, parse_weapon_attack
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -290,6 +290,46 @@ def inheritance_summary(rows, records):
             "outcomes": totals, "byAction": by_action, "byField": by_field}
 
 
+def calculation(records, record):
+    """Keep the stored value visible even when a quantitative mean is withheld."""
+    if record["source"] == "RETAINED":
+        return {"status": "retained", "result": None}
+    values = [records[key]["value"] for key in record["inputs"]]
+    if record["rule"] == "stamina_damage":
+        return {"status": "stamina_estimate", "inputValues": values, "result": record["value"]}
+
+    name = record["path"].rsplit(".", 1)[1]
+    indicator = FIELDS[name].kind in ("numeric_flag", "possible_flag")
+    count = record["minusOneCount"]
+    if count:
+        status = "all_markers" if count == len(values) else "mixed_markers"
+    else:
+        status = "indicator" if indicator else "complete_mean"
+    return {"status": status, "inputValues": values, "indicator": indicator,
+            "result": record["value"] if status == "complete_mean" else None}
+
+
+def calculation_summary(records):
+    totals = Counter()
+    mixed = Counter()
+    retained = Counter()
+    stamina = Counter()
+    for record in records.values():
+        if record["source"] not in ("DERIVED", "RETAINED"):
+            continue
+        info = calculation(records, record)
+        status = info["status"]
+        totals[status] += 1
+        if status == "mixed_markers":
+            mixed[record["path"].rsplit(".", 1)[1]] += 1
+        elif status == "retained":
+            retained[record["path"].split(".", 1)[0]] += 1
+        elif status == "stamina_estimate":
+            stamina[info["inputValues"][1]] += 1
+    return {"outcomes": totals, "mixedByField": mixed, "retainedByProfile": retained,
+            "staminaByDamageType": stamina}
+
+
 def summary(records):
     sources = Counter(r["source"] for r in records.values())
     operations = Counter()
@@ -310,7 +350,13 @@ def main():
     parser.add_argument("--classify", action="store_true", help="Annotate --field or --jsonl output")
     parser.add_argument("--inheritance", action="store_true",
                         help="Summarize default resolution or annotate --field or --jsonl output")
+    parser.add_argument("--calculations", action="store_true",
+                        help="Summarize derived values or annotate --field or --jsonl output")
     args = parser.parse_args()
+    if args.calculations and (args.catalog or args.fingerprints):
+        parser.error("--calculations cannot be combined with --catalog or --fingerprints")
+    if args.calculations and args.inheritance and not (args.jsonl or args.field is not None):
+        parser.error("combine --calculations and --inheritance only with --field or --jsonl")
     if args.inheritance and (args.catalog or args.fingerprints):
         parser.error("--inheritance cannot be combined with --catalog or --fingerprints")
     if args.classify and not (args.jsonl or args.field is not None):
@@ -327,6 +373,8 @@ def main():
         def report(record):
             if args.inheritance and "steps" in record:
                 record = dict(record, inheritance=inheritance(rows, record))
+            if args.calculations and record["source"] in ("DERIVED", "RETAINED"):
+                record = dict(record, calculation=calculation(records, record))
             return annotate(record) if args.classify else record
 
         if args.catalog:
@@ -340,6 +388,8 @@ def main():
             print(json.dumps(report(records[args.field]), indent=2))
         elif args.inheritance:
             print(json.dumps(inheritance_summary(rows, records), sort_keys=True, indent=2))
+        elif args.calculations:
+            print(json.dumps(calculation_summary(records), sort_keys=True, indent=2))
         else:
             print(json.dumps(summary(records), sort_keys=True, indent=2))
         return 0

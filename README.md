@@ -174,6 +174,49 @@ in context. A default alone creates neither an action nor a missing field.
 The report describes importer behavior only. The meaning of unresolved values
 in gameplay remains unknown.
 
+### Review means and stamina estimates
+
+```sh
+python -B scripts/audit_data.py --calculations
+python -B scripts/audit_data.py --calculations --field longsword.attacks.average.light.reverseTurnLimitStrength
+python -B scripts/audit_data.py --calculations --jsonl --inheritance --classify
+```
+
+The summary groups mixed means by field, retained values by profile and
+stamina estimates by damage type. With `--field` or `--jsonl`, derived and
+retained records receive a `calculation` object. Its `inputValues` follow
+the order of the original `inputs` paths when available.
+
+The top-level `value` always shows the stored number. The optional
+`calculation.result` is a conservative view. For example, the Longsword
+inputs `[50, 50, -1]` give a stored mean of 33. The report returns
+`mixed_markers` and a null result. It leaves the meaning of −1 open and
+never substitutes zero or averages just the remaining terms.
+
+| Status | Fields | Result in this view |
+| --- | ---: | --- |
+| `complete_mean` | 2,000 | Mean of three terms without −1 or indicator codes |
+| `mixed_markers` | 231 | Null when one or two terms are −1 |
+| `all_markers` | 1,357 | Null when all three terms are −1 |
+| `indicator` | 44 | Null for indicator fields with no −1 |
+| `retained` | 216 | Null for old summaries without all six swing profiles |
+| `stamina_estimate` | 611 | Base damage × 0.3 × type factor |
+
+Marker status takes precedence. The separate `indicator` flag includes
+both numeric and possible flags from the field catalog. A complete mean
+does not confirm the unit or gameplay meaning of its inputs.
+
+The importer computes each light and heavy mean separately, in Slash,
+Overhead, Stab order. A missing or nonnumeric term prevents generation of
+that field. Numeric −1 still participates in stored means for compatibility.
+The range import also refreshes complete normal and alternate range means
+in existing summaries and logs each change. Its CSV command requires pandas.
+
+The stamina estimate uses the action's damage type override when present,
+otherwise the profile's type. The factors are 1 for Cut, 1.1 for Chop and
+1.25 for Blunt. The importer requires a profile ID and damage type, and
+skips missing or negative damage. Zero damage gives zero stamina damage.
+
 ## Using this in your own project
 Add the npm package to your project: https://www.npmjs.com/package/chivalry2-weapons
 
