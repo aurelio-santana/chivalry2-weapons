@@ -229,6 +229,65 @@ def trace_derived(stem, profile, add):
         add(prefix + "average" + key, (values[0] + values[1] + values[2]) / len(values), "DERIVED",
             rule="mean", inputs=[prefix + s + key for s in SWINGS], minusOneCount=values.count(-1))
 
+
+def inheritance(rows, record):
+    """Explain the selected source using the audited trace, without applying defaults again."""
+    steps = record["steps"]
+    first = steps[0]
+    selected = next(step for step in reversed(steps) if "raw" in step)
+    field = first["field"]
+    default = "Default." + first["row"].split(".")[1]
+    lookup = any(step.get("operation") == "DEFAULT_LOOKUP" for step in steps)
+    substituted = selected["field"] != field
+
+    if lookup:
+        if record["value"] in (-1, "-1"):
+            outcome = "default_marker"
+        else:
+            outcome = "default_fallback" if substituted else "default"
+    elif record["value"] == "-1":
+        outcome = "text_marker"
+    elif record["value"] == -1:
+        outcome = "missing_default_row" if default not in rows else "missing_default_field"
+    else:
+        outcome = "local_fallback" if substituted else "direct"
+
+    return {"outcome": outcome, "selectedRow": selected["row"], "selectedField": selected["field"],
+            "defaultRow": default, "lookup": lookup}
+
+
+def inheritance_summary(rows, records):
+    """Count each direct field once, even when both rows used a timing fallback."""
+    actions = Counter()
+    defaults = set()
+    for key in rows:
+        if key.count(".") != 1:
+            continue
+        owner, kind = key.split(".")
+        if owner == "Default":
+            defaults.add(kind)
+        else:
+            actions[kind] += 1
+
+    totals = Counter()
+    by_action = defaultdict(Counter)
+    by_field = defaultdict(Counter)
+    for record in records.values():
+        if "steps" not in record:
+            continue
+        origin = record["steps"][0]
+        kind = origin["row"].split(".")[1]
+        outcome = inheritance(rows, record)["outcome"]
+        totals[outcome] += 1
+        by_action[kind][outcome] += 1
+        by_field[origin["field"]][outcome] += 1
+
+    return {"directRows": sum(actions.values()), "directFields": sum(totals.values()),
+            "actionsWithoutDefault": {k: actions[k] for k in actions.keys() - defaults},
+            "defaultsWithoutAction": sorted(defaults - actions.keys()),
+            "outcomes": totals, "byAction": by_action, "byField": by_field}
+
+
 def summary(records):
     sources = Counter(r["source"] for r in records.values())
     operations = Counter()
@@ -247,7 +306,11 @@ def main():
     group.add_argument("--fingerprints", action="store_true", help="Print candidate hashes for review")
     group.add_argument("--catalog", action="store_true", help="Show field definitions and token counts")
     parser.add_argument("--classify", action="store_true", help="Annotate --field or --jsonl output")
+    parser.add_argument("--inheritance", action="store_true",
+                        help="Summarize default resolution or annotate --field or --jsonl output")
     args = parser.parse_args()
+    if args.inheritance and (args.catalog or args.fingerprints):
+        parser.error("--inheritance cannot be combined with --catalog or --fingerprints")
     if args.classify and not (args.jsonl or args.field is not None):
         parser.error("--classify requires --field or --jsonl")
     try:
@@ -257,17 +320,24 @@ def main():
             print(json.dumps(fingerprints(data), sort_keys=True, indent=2))
             return 0
         check_snapshot(data, read(ROOT / BASELINE))
+        rows = data[SOURCE][0]["Rows"]
+
+        def report(record):
+            if args.inheritance and "steps" in record:
+                record = dict(record, inheritance=inheritance(rows, record))
+            return annotate(record) if args.classify else record
+
         if args.catalog:
-            print(json.dumps(catalog(data[SOURCE][0]["Rows"], records), indent=2, sort_keys=True))
+            print(json.dumps(catalog(rows, records), indent=2, sort_keys=True))
         elif args.jsonl:
             for key in sorted(records):
-                record = records[key]
-                print(json.dumps(annotate(record) if args.classify else record, sort_keys=True))
+                print(json.dumps(report(records[key]), sort_keys=True))
         elif args.field is not None:
             if args.field not in records:
                 raise ValueError(f"unknown field: {args.field}")
-            record = records[args.field]
-            print(json.dumps(annotate(record) if args.classify else record, indent=2))
+            print(json.dumps(report(records[args.field]), indent=2))
+        elif args.inheritance:
+            print(json.dumps(inheritance_summary(rows, records), sort_keys=True, indent=2))
         else:
             print(json.dumps(summary(records), sort_keys=True, indent=2))
         return 0

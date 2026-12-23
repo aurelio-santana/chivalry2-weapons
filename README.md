@@ -135,6 +135,45 @@ distinct. No missing parameter is inserted. Unresolved markers have no
 physical unit. Retained summaries keep unknown units. For calculated means,
 `minusOneInputs` records how many terms were −1, even for numeric flags.
 
+### How a direct action gets its value
+
+```sh
+python -B scripts/audit_data.py --inheritance
+python -B scripts/audit_data.py --inheritance --field greatsword.attacks.sprintAttack.riposte
+python -B scripts/audit_data.py --inheritance --jsonl --classify
+```
+
+The summary counts each direct field once, grouped by action and by raw field
+name. It also lists actions without a matching default (with row counts) and
+defaults without a direct action. With `--field` or `--jsonl`, only direct
+action fields receive an `inheritance` object. Read `selectedRow` and
+`selectedField` together to find the final raw input, including a marker.
+`defaultRow` names the candidate, even if absent. `lookup` tells you whether
+the importer used its field. The existing `steps` show intermediate attempts.
+
+For the ten legacy actions, a zero or numeric −1 in Riposte or Thwack first
+selects Windup or Release from the same row when available. Only a remaining
+numeric −1 can select the original field on the exact `Default.<Action>` row.
+The same timing rules apply within that row. For example, Greatsword SprintAttack
+has −1 for both Riposte and Windup. Its default Riposte also has −1, so the
+default Windup of 0.6 seconds supplies the final 600 ms.
+
+| Outcome | Direct fields | Final selection |
+| --- | ---: | --- |
+| `direct` | 5,700 | Original field, including any unit conversion |
+| `local_fallback` | 555 | Another timing field on the direct row |
+| `default` | 6,316 | Same field on the matching default |
+| `default_fallback` | 89 | Another timing field on the matching default |
+| `default_marker` | 12,186 | Default lookup still ends in a marker |
+| `missing_default_row` | 521 | Numeric −1 with no matching action default |
+| `missing_default_field` | 0 | Numeric −1 with a default row missing that field |
+| `text_marker` | 1,864 | String `"-1"` bypasses numeric lookup |
+
+These counts describe the checked-in snapshot. Roots and compound keys stay
+in context. A default alone creates neither an action nor a missing field.
+The report describes importer behavior only. The meaning of unresolved values
+in gameplay remains unknown.
+
 ## Using this in your own project
 Add the npm package to your project: https://www.npmjs.com/package/chivalry2-weapons
 
