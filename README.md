@@ -247,6 +247,25 @@ otherwise the profile's type. The factors are 1 for Cut, 1.1 for Chop and
 1.25 for Blunt. The importer requires a profile ID and damage type, and
 skips missing or negative damage. Zero damage gives zero stamina damage.
 
+### Class averages and matchup scores
+
+The average target has 136.25 HP and 80 stamina, the arithmetic means of
+Archer, Vanguard, Footman and Knight. The constructor takes HP first.
+The same four classes contribute equally to the damage multipliers for
+Cut (1), Chop (1.10625) and Blunt (1.2125).
+
+```sh
+python -B scripts/generate_matchups.py -w src/weapons -o matchups.csv
+python -B scripts/generate_matchups.py -w src/weapons -o legacy.csv --legacy-damage
+```
+
+The default comparison uses the attack's damage type override when present
+and the weapon type otherwise. Earlier scores used the weapon type alone
+and checked for `Slash` instead of `Chop`. The legacy option reproduces
+that behavior. The weights, attack selection and tie threshold are unchanged.
+Scores express the weighted comparison of two profiles. They are not win
+probabilities. The summary counts each weapon's self-comparison as a tie.
+
 ## Using this in your own project
 Add the npm package to your project: https://www.npmjs.com/package/chivalry2-weapons
 

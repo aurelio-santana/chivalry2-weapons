@@ -56,8 +56,8 @@ const averageHp = allTargetsNoAverage.reduce((acc, target) => acc + target.hp, 0
 export const AVERAGE = new Target(
     CharacterClass.AVERAGE, 
     [CharacterSubclass.AVERAGE], 
-    averageStamina, 
-    averageHp, 
+    averageHp,
+    averageStamina,
     dt => {
         const sum = allTargetsNoAverage.reduce((acc, target) => acc + target.damageMultiplier(dt), 0);
         return sum / allTargetsNoAverage.length;

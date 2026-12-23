@@ -66,6 +66,13 @@ try {
   checkTypes(folder);
   const entry = join(out, "index.js");
   const api = await import(pathToFileURL(entry).href);
+  const targets = [api.ARCHER, api.VANGUARD, api.FOOTMAN, api.KNIGHT];
+  for (const field of ["hp", "stamina"]) {
+    assert.equal(api.AVERAGE[field], targets.reduce((sum, t) => sum + t[field], 0) / targets.length);
+  }
+  for (const [type, multiplier] of [["Cut", 1], ["Chop", 1.10625], ["Blunt", 1.2125]]) {
+    assert.equal(api.AVERAGE.damageMultiplier(type), multiplier);
+  }
   const { ALL_WEAPONS, weaponByName, weaponById, weaponAliases } = api;
   assert.equal(ALL_WEAPONS.length, 44);
   assert.deepEqual(readdirSync(join(out, "weapons")).sort(), catalog.map(([file]) => file).sort());

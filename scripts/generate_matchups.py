@@ -43,6 +43,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("-w", "--weapons_dir", required=True, help="Path to the weapons directory")
     parser.add_argument("-o", "--output", required=True, help="Where to put the file")
+    parser.add_argument("--legacy-damage", action="store_true",
+                        help="Reproduce the old Slash check and ignore damage type overrides")
     args = parser.parse_args()
     
     weapons_location = args.weapons_dir + "/" if args.weapons_dir[-1] != "/" else args.weapons_dir
@@ -57,18 +59,19 @@ def main():
         with open(weapons_location + weapon_file, "r") as f:
             weapons.append(json.load(f))
     
-    matchups = calculate_matchups(weapons)
+    matchups = calculate_matchups(weapons, legacy_damage=args.legacy_damage)
     write_dicts_to_csv(matchups, output_file_path, ["name"] + list(map(lambda r: r["name"], matchups)) + ["average_matchup", "winning_matchups", "losing_matchups", "tied_matchups"])
 
 
-def calculate_matchups(weapons):
+def calculate_matchups(weapons, *, legacy_damage=False):
     weapons = list(filter(lambda w : "id" in w, weapons))
     matchups = []
     for weapon in weapons:
         current_matchups = {}
         current_matchups["name"] = weapon["name"]
         for other_weapon in weapons:
-            current_matchups[other_weapon["name"]] = calculate_matchup(weapon, other_weapon)
+            current_matchups[other_weapon["name"]] = calculate_matchup(
+                weapon, other_weapon, legacy_damage=legacy_damage)
 
         matchup_numbers = [v for k, v in current_matchups.items() if type(v) in [int, float]]
 
@@ -82,15 +85,15 @@ def calculate_matchups(weapons):
     matchups.sort(key=lambda x: x["average_matchup"], reverse=True)
     return matchups
 
-def calculate_matchup(weapon, other_weapon):
+def calculate_matchup(weapon, other_weapon, *, legacy_damage=False):
     matchup = 0
     
     # We're about to mutate the weapon dicts, so we need to copy them first
     weapon = copy.deepcopy(weapon)
     other_weapon = copy.deepcopy(other_weapon)
 
-    calculate_damage_output(weapon)
-    calculate_damage_output(other_weapon)
+    calculate_damage_output(weapon, legacy_damage=legacy_damage)
+    calculate_damage_output(other_weapon, legacy_damage=legacy_damage)
     calculate_stamina_damage_output(weapon, other_weapon)
 
     for attack_name in VALID_PROCESSED_ATTACKS:
@@ -153,15 +156,27 @@ def calculate_matchup_winner(weight, a, b):
     else:
         return 0
 
-def calculate_damage_output(weapon):
-    damage_type = weapon["damageType"]
-    damage_multiplier = 1
-    if damage_type == "Blunt":
-        damage_multiplier = 1.2125 # (1 + 1 + 1.35 + 1.5) / 4
-    elif damage_type == "Slash":
-        damage_multiplier = 1.10625
+# Equal weights for Archer, Vanguard, Footman and Knight in src/all_targets.ts.
+AVERAGE_DAMAGE_MULTIPLIERS = {
+    "Cut": 1,
+    "Chop": (1 + 1 + 1.175 + 1.25) / 4,
+    "Blunt": (1 + 1 + 1.35 + 1.5) / 4,
+}
 
-    apply_to_all_attacks(weapon, lambda attack: attack.update({"damage": attack["damage"] * damage_multiplier}))
+
+def calculate_damage_output(weapon, *, legacy_damage=False):
+    def scale(attack):
+        kind = weapon["damageType"]
+        if legacy_damage:
+            multiplier = {"Blunt": 1.2125, "Slash": 1.10625}.get(kind, 1)
+        else:
+            kind = attack.get("damageTypeOverride", kind)
+            if kind not in AVERAGE_DAMAGE_MULTIPLIERS:
+                raise ValueError(f"Unknown damage type: {kind}")
+            multiplier = AVERAGE_DAMAGE_MULTIPLIERS[kind]
+        attack["damage"] *= multiplier
+
+    apply_to_all_attacks(weapon, scale)
     
 def calculate_stamina_damage_output(weapon: dict, other_weapon: dict) -> None:
     weapon_stamina_damage_multiplier = (100 - other_weapon.get("staminaDamageNegation", 0)) / 100
