@@ -118,8 +118,8 @@ class ProvenanceTests(unittest.TestCase):
     def test_public_catalog_references(self):
         source = (ROOT / "src/all_weapons.ts").read_text(encoding="utf-8")
         imports = dict(re.findall(r'import (\w+) from "\./weapons/([^"]+\.json)"', source))
-        constants = dict(re.findall(r"export const (\w+) = (\w+) as Weapon", source))
-        body = source.split("ALL_WEAPONS: Weapon[] = [", 1)[1].split("]", 1)[0]
+        constants = dict(re.findall(r"export const (\w+) = catalogWeapon\((\w+)\)", source))
+        body = source.split("ALL_WEAPONS: CatalogWeapon[] = [", 1)[1].split("]", 1)[0]
         names = [item.strip() for item in body.split(",") if item.strip()]
         paths = ["src/weapons/" + imports[constants[name]] for name in names]
         self.assertEqual(len(paths), 44)

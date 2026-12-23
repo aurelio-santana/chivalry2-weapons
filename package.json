@@ -12,7 +12,8 @@
   "type": "module",
   "version": "1.0.6",
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "test:catalog": "node tests/test_catalog.mjs"
   },
   "prepackage": "npm run build",
   "main": "./dist/index.js",

@@ -1,6 +1,6 @@
-import { CharacterClass, CharacterSubclass } from "./classes";
-import { Target } from "./target";
-import { DamageType } from "./weapon";
+import { CharacterClass, CharacterSubclass } from "./classes.js";
+import { Target } from "./target.js";
+import { DamageType } from "./weapon.js";
 
 export const ARCHER = new Target(
     CharacterClass.ARCHER, 

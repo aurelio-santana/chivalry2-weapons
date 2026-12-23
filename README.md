@@ -29,6 +29,36 @@ The public TypeScript catalog still contains 44 entries. All 44 now expose
 are optional, including `horseSpecial`, `spearPlant` and `headbutt`.
 Non-catalog records such as siege equipment are available as individual JSON files.
 
+### TypeScript catalog and standalone profiles
+
+`ALL_WEAPONS`, the named weapon exports and successful ID or name lookups
+provide `CatalogWeapon`. Each catalog entry has measured swings, an average,
+Jab, Shove and SprintShove. Other actions depend on the profile. For example,
+Candelabra has a SpearCharge with no stamina estimate. `Weapon` still accepts
+manually constructed attacks with the original core fields.
+
+- `AbilityFields` covers all 29 direct fields, including string directions
+  and numeric indicators. Averages have no direction labels.
+- `StandaloneProfile` describes the 31 JSON profiles without IDs. Read these
+  files individually. Swing variants can be empty and ranges can be absent.
+- `weaponTypes` now has type `WeaponTag[]`. Consumers that declared it as
+  `WeaponType[]` should use `WeaponTag[]` or narrow to the enum first.
+  `EXTRA_WEAPON_TAGS` holds the five other labels. Enumerating `WeaponType`
+  still gives the original filters. The optional `twoHanded` flag is kept
+  separately. Longsword stores false alongside the Two Handed tag.
+- `weaponAliases(weapon)` combines `aliases` and the stored `alises` spelling
+  without changing either list. Name and ID lookups remain exact. Greatsword
+  is also an alias of Lion's Bane, so an alias alone can be ambiguous.
+
+The compiler checks the structure of each imported profile. On module load
+the catalog checks class, subclass, weapon and damage labels against known
+values. An unknown label reports the weapon ID, field and offending value.
+
+Run `npm ci` and `npm run test:catalog` with a Node.js version supporting
+JSON import attributes. The test builds a temporary copy, checks the emitted
+declarations, compares the exports with the JSON files and tries invalid labels
+on copies. Tested with Node.js 24 and the locked TypeScript 5.6.3.
+
 ### Regenerate and verify with Python 3.9+
 
 Run from the repository root. The first command updates existing JSON in place.
@@ -220,8 +250,7 @@ skips missing or negative damage. Zero damage gives zero stamina damage.
 ## Using this in your own project
 Add the npm package to your project: https://www.npmjs.com/package/chivalry2-weapons
 
-Review the classes in src. Not much is documented, but it should be fairly straight forward. 
-The weapon class maps 1:1 with the json files.
+See the [catalog types](src/weapon.ts) and [lookups](src/all_weapons.ts).
 
 ## Updating weapon attack data
 

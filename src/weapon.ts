@@ -1,4 +1,4 @@
-import { CharacterClass, CharacterSubclass } from "./classes";
+import type { CharacterClass, CharacterSubclass } from "./classes.js";
 
 export type Attacks = {
   jab?: AdditionalAbility;
@@ -25,9 +25,22 @@ export type Attacks = {
   throw?: SpecialAttack;
 };
 
-// Additional rows retain unknown sentinels. Only the seven swing times use ms.
-export type AdditionalAbility = Omit<SpecialAttack, "staminaDamage"> & {
-  staminaDamage?: number;
+type AttackCore = {
+  damage: number;
+  holding: number;
+  windup: number;
+  release: number;
+  recovery: number;
+  combo: number;
+  thwack: number;
+  riposte: number;
+  turnLimitStrength: number;
+  verticalTurnLimitStrength: number;
+  reverseTurnLimitStrength: number;
+};
+
+// Direct ability rows have 29 fields. Direction markers remain strings.
+export type AbilityFields = AttackCore & {
   feint: number;
   hitSuccess: number;
   blocked: number;
@@ -48,58 +61,77 @@ export type AdditionalAbility = Omit<SpecialAttack, "staminaDamage"> & {
   comboFromBlocked: number;
 };
 
+type AttackOverrides = {
+  cleaveOverride?: boolean;
+  damageTypeOverride?: DamageType;
+};
+
+export type AdditionalAbility = AbilityFields & AttackOverrides & {
+  staminaDamage?: number;
+  range?: number;
+};
+
+// Keep the existing core sufficient for callers constructing attacks.
+export type MeleeAttack = AttackCore & Partial<AbilityFields> & AttackOverrides & {
+  staminaDamage: number;
+};
+
+export type SpecialAttack = MeleeAttack & { range?: number };
+
+export type Swing<T = MeleeAttack> = {
+  range: number;
+  altRange: number;
+  light: T;
+  heavy: T;
+};
+
 export type Weapon = {
   id: string;
   name: string;
   aliases?: string[];
+  alises?: string[]; // Original spelling on One Handed Spear.
+  twoHanded?: boolean; // Independent of the handedness tag.
   classes: CharacterClass[];
   subclasses: CharacterSubclass[];
-  weaponTypes: WeaponType[];
+  weaponTypes: WeaponTag[];
   damageType: DamageType;
   staminaDamageNegation?: number;
   attacks: Attacks;
 };
 
-export type SpecialAttack = {
-  damage: number;
+type DirectAttack = AbilityFields & MeleeAttack;
+type AverageAttack = Omit<AbilityFields, "direction" | "altDirection"> & {
   staminaDamage: number;
-  holding: number;
-  windup: number; 
-  release: number; 
-  recovery: number; 
-  combo: number;
-  thwack: number;
-  riposte: number;
-  range?: number; // Not measured yet
-  cleaveOverride?: boolean;
-  damageTypeOverride?: DamageType;
-  turnLimitStrength: number;
-  verticalTurnLimitStrength: number;
-  reverseTurnLimitStrength: number;
 };
 
-export type Swing = {
-  range: number;
-  altRange: number;
-  light: MeleeAttack;
-  heavy: MeleeAttack;
+type SwingName = "slash" | "overhead" | "stab";
+type SpecialName = "sprintAttack" | "sprintCharge" | "special" | "throw";
+
+// Stronger guarantees for the measured catalog than for user-created weapons.
+export type CatalogAttacks = Omit<Attacks, SwingName | SpecialName | "average"> &
+  Record<SwingName, Swing<DirectAttack>> &
+  Partial<Record<SpecialName, SpecialAttack & AbilityFields>> & {
+    average: Swing<AverageAttack>;
+    jab: DirectAttack;
+    shove: DirectAttack;
+    sprintShove: DirectAttack;
+  };
+
+export type CatalogWeapon = Omit<Weapon, "attacks"> & { attacks: CatalogAttacks };
+
+// Standalone JSON profiles can contain empty swing variants and retained averages.
+type PartialSwing = {
+  range?: number;
+  altRange?: number;
+  light?: Partial<AdditionalAbility>;
+  heavy?: Partial<AdditionalAbility>;
 };
 
-export type MeleeAttack = {
-  damage: number;
-  staminaDamage: number;
-  holding: number;
-  windup: number; 
-  release: number; 
-  recovery: number; 
-  combo: number;
-  thwack: number;
-  riposte: number;
-  cleaveOverride?: boolean;
-  damageTypeOverride?: DamageType;
-  turnLimitStrength: number;
-  verticalTurnLimitStrength: number;
-  reverseTurnLimitStrength: number;
+export type StandaloneProfile = {
+  id?: never;
+  name: string;
+  attacks: Partial<Record<SwingName | "average", PartialSwing>> &
+    Partial<Record<Exclude<keyof Attacks, SwingName | "average">, AdditionalAbility>>;
 };
 
 export type ProjectileDamage = {
@@ -128,3 +160,9 @@ export enum WeaponType {
   ONE_HANDED = "One Handed",
 };
 
+// These labels occur in weaponTypes but are not additional filter presets.
+export const EXTRA_WEAPON_TAGS = [
+  "Carryable", "Prop", "Mace", "Champion Weapon", "Man At Arms"
+] as const;
+
+export type WeaponTag = WeaponType | typeof EXTRA_WEAPON_TAGS[number];

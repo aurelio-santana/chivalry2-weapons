@@ -1,5 +1,5 @@
-import { CharacterClass, CharacterSubclass } from "./classes";
-import { DamageType } from "./weapon";
+import { CharacterClass, CharacterSubclass } from "./classes.js";
+import { DamageType } from "./weapon.js";
 
 export class Target {
   constructor(

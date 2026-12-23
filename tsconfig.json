@@ -28,7 +28,7 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "inlcude": [ "./src/**/*" ], 
+  "include": [ "./src/**/*" ],
   "exclude": [
     "node_modules",
     "dist",
