@@ -53,6 +53,51 @@ unknown. String directions are preserved. Only legacy actions substitute
 windup for riposte and release for thwack on zero or −1. Where present,
 `staminaDamage` is an estimate derived from damage type and damage.
 
+## Audit the data and trace a field
+
+Run from the repository root with Python 3.9 or newer. These commands read the
+checked-in data and print results to standard output.
+
+```sh
+python -B scripts/audit_data.py
+python -B scripts/audit_data.py --field longsword.attacks.jab.release
+python -B scripts/audit_data.py --field context.defaults.Default.Parry.Recovery
+python -B scripts/audit_data.py --jsonl
+```
+
+The first command checks the snapshot and summarizes coverage. The second
+shows how a numeric −1 led to a lookup of `Default.Jab.Release`, where 0.25
+seconds became 250 ms. The third reads the untouched context value. Use
+`--jsonl` for one record per output parameter in sorted path order. A path
+starts with the JSON filename stem or `context`. Lists count as one parameter.
+
+| Source | How to read the record |
+| --- | --- |
+| RAW | Follow the source row and field. Direct actions list transformations in order. A lookup counts as inheritance only when it supplies a value. |
+| MEASURED | Follow the measurement keys and the intermediate range statistics. |
+| DERIVED | Follow the input paths for stamina damage or the three terms of a mean. |
+| CURATED | Catalog metadata or overrides preserved by the merge. Their earlier origin is unknown. |
+| LABEL | Owner key and display name in the profile. |
+| RETAINED | Existing summaries without all six swing inputs. A fresh import cannot reproduce them. |
+
+Operation counts overlap. `UNRESOLVED` marks a remaining numeric or text −1
+on a direct action. Its meaning is unknown. `minusOneCount` shows how many
+inputs to an existing mean equal −1. The audit preserves these inputs and
+makes no claim that the mean is appropriate for that field.
+
+Checks cover the ability export, measurement files, processed context and
+ranges, and every weapon profile. The changelog is excluded. The command
+exits with an error on drift or an unknown field. The tests also check
+the catalog, clean generation and repeat imports.
+
+The [snapshot](tests/data_fingerprints.json) uses SHA-256 over compact JSON
+with sorted keys. Object order, whitespace and line endings are ignored.
+For a deliberate data update, inspect the input and output diffs, run
+`python -B scripts/audit_data.py --fingerprints` to print candidate hashes,
+and review changed entries before updating the snapshot and regression tests.
+This option checks field consistency but skips the previous hash comparison.
+A matching hash establishes consistency with the reviewed data only.
+
 ## Using this in your own project
 Add the npm package to your project: https://www.npmjs.com/package/chivalry2-weapons
 
