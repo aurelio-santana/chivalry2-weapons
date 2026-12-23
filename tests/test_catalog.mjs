@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { checkMetrics } from "./metrics.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const tsc = join(root, "node_modules/typescript/bin/tsc");
@@ -22,7 +23,8 @@ function checkTypes(folder) {
   const consumer = join(folder, "consumer.ts");
   writeFileSync(consumer, [
     ...imports,
-    `import { ALL_WEAPONS, LONGSWORD, CANDELABRA, WeaponType } from "./dist/index.js";
+    `import { ALL_WEAPONS, LONGSWORD, CANDELABRA, WeaponType, KNIGHT,
+      attackTiming, attackMetrics } from "./dist/index.js";
     import type { StandaloneProfile, Weapon, WeaponTag, Swing, Attacks, AbilityFields } from "./dist/index.js";
     // Structural assignment alone would allow silently ignoring extra JSON keys.
     const actions: (keyof Attacks)[] = ${JSON.stringify([...new Set(entries.flatMap(([, w]) => Object.keys(w.attacks)))])};
@@ -36,6 +38,13 @@ function checkTypes(folder) {
     const average: number = LONGSWORD.attacks.average.light.cooldown;
     const estimate: number | undefined = CANDELABRA.attacks.spearCharge?.staminaDamage;
     const tags: WeaponTag[] = [WeaponType.SWORD, "Man At Arms"];
+    const releaseMs: number | undefined = attackTiming(LONGSWORD.attacks.jab).releaseStartMs;
+    const hit = attackMetrics(LONGSWORD, { swing: "slash", strength: "light" }, KNIGHT);
+    const damage: number | undefined = hit?.damagePerTarget;
+    // @ts-expect-error An average is not a direct attack.
+    attackMetrics(LONGSWORD, "average", KNIGHT);
+    // @ts-expect-error A swing requires a strength.
+    attackMetrics(LONGSWORD, "slash", KNIGHT);
     // @ts-expect-error A standalone profile lacks required catalog metadata.
     const invalid: Weapon = standalone[0];
     // @ts-expect-error Public entries have an ID.
@@ -66,6 +75,7 @@ try {
   checkTypes(folder);
   const entry = join(out, "index.js");
   const api = await import(pathToFileURL(entry).href);
+  checkMetrics(api);
   const targets = [api.ARCHER, api.VANGUARD, api.FOOTMAN, api.KNIGHT];
   for (const field of ["hp", "stamina"]) {
     assert.equal(api.AVERAGE[field], targets.reduce((sum, t) => sum + t[field], 0) / targets.length);

@@ -266,6 +266,50 @@ that behavior. The weights, attack selection and tie threshold are unchanged.
 Scores express the weighted comparison of two profiles. They are not win
 probabilities. The summary counts each weapon's self-comparison as a tie.
 
+### Attack timing and target comparisons
+
+The [metric helpers](src/metrics.ts) implement the phase definitions and
+comparison formulas used by [Polehammer](https://polehammer.net/). They
+read a profile without changing it. These are model estimates. The example
+uses the local output of `npm run build` from the repository root.
+
+```ts
+import { AXE, HEAVY_MACE, KNIGHT, LONGSWORD, attackMetrics, attackTiming } from "./dist/index.js";
+
+const offsets = attackTiming(LONGSWORD.attacks.slash.light);
+// releaseStartMs 575, releaseEndMs 1050, neutralMs 1850, comboLinkMs 1200
+const hit = attackMetrics(AXE, { swing: "slash", strength: "light" }, KNIGHT,
+  { targetCount: 3, defender: HEAVY_MACE });
+// 62.5 damage per target, 187.5 total, 3 hits to kill one Knight
+const jab = attackMetrics(LONGSWORD, "jab", KNIGHT);
+```
+
+Offsets start at the beginning of Holding. Pass `true` as the second
+argument to replace Windup with Riposte. After Release, add Recovery
+for a return to neutral or Combo for the link to another attack. To find
+the next release start, add the next attack's `releaseStartMs` to the
+first attack's `comboLinkMs`. A missing or negative phase makes dependent
+offsets unavailable. These sums assume an uninterrupted release. Thwack
+depends on when contact interrupts the attack.
+
+An absent action returns `undefined`. For a present action:
+
+- `damagePerTarget` uses the target multiplier for the attack's damage type
+  override or the weapon's type, then `horsebackMultiplier` (default 1).
+  `staminaPerTarget` scales the stored block damage estimate by the same
+  horseback factor. `blockedStaminaPerTarget` applies the defender's percent
+  negation to that estimate, without rounding intermediate numbers.
+- `totalDamage` and `totalStaminaDamage` use `targetCount` (default 1)
+  only for attacks that cleave. Explicit overrides, including false, take
+  precedence. Heavy swings and stabs default to cleaving. Light slashes
+  and overheads use the weapon's Cut or Chop type. Special, sprint attack,
+  sprint charge and throw default to one target. For additional actions
+  without a cleave rule, multi-target totals remain undefined.
+- `hitsToKill` rounds up the hits for one target. For `AVERAGE`, round up
+  each class separately, then round up their mean. Zero damage gives zero
+  output and no finite hit count. Missing estimates and negative markers
+  stay unavailable. The aggregate `average` profile is not a direct action.
+
 ## Using this in your own project
 Add the npm package to your project: https://www.npmjs.com/package/chivalry2-weapons
 
