@@ -5,6 +5,7 @@
     "lib": ["ESNext"],
     "moduleResolution": "Node",
     "declaration": true,
+    "newLine": "lf",
     "outDir": "./dist",
     "noEmit": false,
     "strict": true,

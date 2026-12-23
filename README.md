@@ -311,8 +311,40 @@ An absent action returns `undefined`. For a present action:
   stay unavailable. The aggregate `average` profile is not a direct action.
 
 ## Using this in your own project
-Add the npm package to your project: https://www.npmjs.com/package/chivalry2-weapons
 
+This fork keeps the module name `chivalry2-weapons`. Version
+`2.0.0-fork.1` is a prerelease with a wider weapon tag type and ESM JSON
+import attributes. A consumer pinned to the community package at 1.0.6
+needs an explicit dependency change. The commands below use a local archive.
+
+From a clean checkout, with Node.js 24 and npm 11:
+
+```sh
+npm ci
+npm run test:catalog
+npm run test:package
+npm pack
+```
+
+Keep lifecycle scripts enabled when **building from source**. The `prepare`
+script compiles the library and checks `dist/` before packing. If it reports
+an unexpected file, review that file or build in a fresh checkout. The check
+leaves the file in place. The archive includes seven ESM modules, their
+TypeScript declarations and the 44 catalog JSON files. The 31 standalone
+profiles remain available in the source repository.
+
+Copy the resulting archive to the consumer's root directory. Install and
+check the public entry point without running install scripts:
+
+```sh
+npm install --ignore-scripts ./chivalry2-weapons-2.0.0-fork.1.tgz
+node --input-type=module -e "import { ALL_WEAPONS } from 'chivalry2-weapons'; console.log(ALL_WEAPONS.length)"
+```
+
+Expect 44. Keep the archive available at the recorded path for subsequent
+installs. The consumer resolves `dist/index.js` and `dist/index.d.ts` by
+package name. The [package test](tests/test_package.mjs) checks the archive
+inventory and integrity, installs it offline and runs a typed consumer.
 See the [catalog types](src/weapon.ts) and [lookups](src/all_weapons.ts).
 
 ## Updating weapon attack data
