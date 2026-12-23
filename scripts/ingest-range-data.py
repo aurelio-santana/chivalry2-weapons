@@ -5,7 +5,7 @@ import math
 import os
 import sys
 
-import pandas as pd
+from derived_stats import range_means
 
 # Required headers in the CSV (with "Right " prefix removed)
 REQUIRED_HEADERS = [
@@ -89,6 +89,16 @@ def update_json_with_ranges(json_file_path, ranges):
                             new_value
                         )
     
+        # This step runs after ability import. Refresh only complete range
+        # triplets, keeping all other summaries and manual overrides intact.
+        if "average" in attacks:
+            average = attacks["average"]
+            for field, value in range_means(attacks).items():
+                old = average.get(field)
+                if old != value:
+                    average[field] = value
+                    add_changelog_entry(weapon_name, "average_" + field, old, value)
+
     # Save the updated data back to the JSON file
     with open(json_file_path, "w") as json_file:
         json.dump(data, json_file, indent=2)
@@ -106,6 +116,8 @@ def validate_csv_headers(df):
 
 # Main function to process the CSV and JSON files
 def process_csv_and_update_json(csv_file_path, json_dir):
+    import pandas as pd
+
     try:
         # Load the CSV into a DataFrame
         df = pd.read_csv(csv_file_path)

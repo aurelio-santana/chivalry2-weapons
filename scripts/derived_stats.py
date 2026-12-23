@@ -1,3 +1,5 @@
+from common import SWINGS
+
 BASE_STAMINA_DAMAGE_MULT = 0.3;
 
 def stamina_damage(damage: int, damage_type: str) -> float:
@@ -32,51 +34,29 @@ def make_stamina_damage(weapon):
         else:
             add_stamina_damage(attack_data, damage_type)
 
+
+def swing_means(groups, fields):
+    """Require three numeric terms per field. Keep the stored numeric -1 convention."""
+    result = {}
+    for field in fields:
+        values = [group.get(field) for group in groups]
+        if len(values) == 3 and all(type(v) in (int, float) for v in values):
+            # Keep the snapshot's left-to-right rounding across Python versions.
+            result[field] = (values[0] + values[1] + values[2]) / 3
+    return result
+
+
+def range_means(attacks):
+    return swing_means([attacks.get(s, {}) for s in SWINGS], ("range", "altRange"))
+
+
 def make_average_attack(weapon):
-    ignore_keys = ["cleaveOverride", "damageTypeOverride"]
-    has_range = "range" in weapon["attacks"]["slash"]
-
-    average_attack = {"light": {}, "heavy": {}}
-    sums = {"light": {}, "heavy": {}, "range": 0, "altRange": 0}
-    for attack in ["slash", "overhead", "stab"]:
-        currentRangeSum = sums["range"]
-        currentAltRangeSum = sums["altRange"]
-
-        # heavy and light attacks have the same keys
-        for stat in weapon["attacks"][attack]["light"].keys():
-            if stat in ignore_keys:
-                continue 
-
-            lightStatValue = weapon["attacks"][attack]["light"][stat]
-            heavyStatValue = weapon["attacks"][attack]["heavy"][stat]
-
-            if type(lightStatValue) not in [float, int]:
-                try:
-                    float(lightStatValue)
-                except: 
-                    print(f"WARNING: {stat} has type {type(lightStatValue)}, with value {lightStatValue}")
-                    continue
-                continue
-
-            currentLightSum = sums["light"][stat] if stat in sums["light"] else 0
-            currentHeavySum = sums["heavy"][stat] if stat in sums["heavy"] else 0
-            sums["light"][stat] = currentLightSum + lightStatValue
-            sums["heavy"][stat] = currentHeavySum + heavyStatValue
-        
-        if has_range:
-            sums["range"] = currentRangeSum + weapon["attacks"][attack]["range"]
-            sums["altRange"] = currentAltRangeSum + weapon["attacks"][attack]["altRange"]
-        
-    for stat in sums["light"].keys():
-        if stat in ignore_keys:
-            continue 
-
-        average_attack["light"][stat] = sums["light"][stat] / 3
-        average_attack["heavy"][stat] = sums["heavy"][stat] / 3
-
-    if has_range:
-        average_attack["range"] = sums["range"] / 3
-        average_attack["altRange"] = sums["altRange"] / 3
-
-    weapon["attacks"]["average"] = average_attack
+    attacks = weapon["attacks"]
+    average = {}
+    for strength in ("light", "heavy"):
+        groups = [attacks[s][strength] for s in SWINGS]
+        fields = (k for k in groups[0] if k not in ("cleaveOverride", "damageTypeOverride"))
+        average[strength] = swing_means(groups, fields)
+    average.update(range_means(attacks))
+    attacks["average"] = average
     

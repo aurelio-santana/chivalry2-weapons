@@ -222,10 +222,12 @@ def trace_derived(stem, profile, add):
         return
     # Reproduce existing averages, including sentinels, without interpreting flags.
     groups = {s: dict(parameters(attacks[s], "")) for s in SWINGS}
-    for key, first in groups["slash"].items():
-        if key.split(".")[-1] in OVERRIDES or type(first) not in (int, float):
+    for key in groups["slash"]:
+        if key.split(".")[-1] in OVERRIDES:
             continue
-        values = [groups[s][key] for s in SWINGS]
+        values = [groups[s].get(key) for s in SWINGS]
+        if any(type(value) not in (int, float) for value in values):
+            continue
         add(prefix + "average" + key, (values[0] + values[1] + values[2]) / len(values), "DERIVED",
             rule="mean", inputs=[prefix + s + key for s in SWINGS], minusOneCount=values.count(-1))
 
