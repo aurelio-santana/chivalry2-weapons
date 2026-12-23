@@ -9,6 +9,7 @@ import sys
 
 from common import LEGACY_ATTACKS, SWINGS
 from derived_stats import stamina_damage
+from field_catalog import annotate, catalog
 from process_range_save import AttackStats, parse_weapon_attack
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -244,7 +245,11 @@ def main():
     group.add_argument("--field", help="Exact field path, e.g. longsword.attacks.jab.release")
     group.add_argument("--jsonl", action="store_true", help="Emit one JSON object per parameter")
     group.add_argument("--fingerprints", action="store_true", help="Print candidate hashes for review")
+    group.add_argument("--catalog", action="store_true", help="Show field definitions and token counts")
+    parser.add_argument("--classify", action="store_true", help="Annotate --field or --jsonl output")
     args = parser.parse_args()
+    if args.classify and not (args.jsonl or args.field is not None):
+        parser.error("--classify requires --field or --jsonl")
     try:
         data = inputs(ROOT)
         records = trace(data)
@@ -252,13 +257,17 @@ def main():
             print(json.dumps(fingerprints(data), sort_keys=True, indent=2))
             return 0
         check_snapshot(data, read(ROOT / BASELINE))
-        if args.jsonl:
+        if args.catalog:
+            print(json.dumps(catalog(data[SOURCE][0]["Rows"], records), indent=2, sort_keys=True))
+        elif args.jsonl:
             for key in sorted(records):
-                print(json.dumps(records[key], sort_keys=True))
+                record = records[key]
+                print(json.dumps(annotate(record) if args.classify else record, sort_keys=True))
         elif args.field is not None:
             if args.field not in records:
                 raise ValueError(f"unknown field: {args.field}")
-            print(json.dumps(records[args.field], indent=2))
+            record = records[args.field]
+            print(json.dumps(annotate(record) if args.classify else record, indent=2))
         else:
             print(json.dumps(summary(records), sort_keys=True, indent=2))
         return 0

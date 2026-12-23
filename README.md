@@ -47,7 +47,7 @@ versioned snapshot. Review counts and fixtures when replacing it.
 
 Only `holding`, `windup`, `release`, `recovery`, `combo`, `thwack` and
 `riposte` are converted from seconds to milliseconds. For example, Longsword
-Jab has `windup: 300` (ms) and `cooldown: 1.2` (seconds). Numeric −1 may
+Jab has `windup: 300` (ms) and `cooldown: 1.2` (unchanged, possibly seconds). Numeric −1 may
 inherit a value from the matching action default. Unresolved values remain
 unknown. String directions are preserved. Only legacy actions substitute
 windup for riposte and release for thwack on zero or −1. Where present,
@@ -97,6 +97,43 @@ For a deliberate data update, inspect the input and output diffs, run
 and review changed entries before updating the snapshot and regression tests.
 This option checks field consistency but skips the previous hash comparison.
 A matching hash establishes consistency with the reviewed data only.
+
+### Field definitions, units and special values
+
+```sh
+python -B scripts/audit_data.py --catalog
+python -B scripts/audit_data.py --field longsword.attacks.jab.release --classify
+python -B scripts/audit_data.py --jsonl --classify
+```
+
+The [field catalog](scripts/field_catalog.py) lists the 29 ability fields and
+additional profile fields. It includes `damageTypeOverride` even though this
+snapshot has no examples. An empty observation map means no occurrences.
+Unknown keys require a definition before they can be classified.
+
+Each entry describes the expected JSON type, quantity, basis and units.
+Counts are separated by layer. The `input` layer covers the entire raw table.
+The four output layers are `context` (raw copies), `profile`, `mean` and
+`retained`. Count inputs separately from outputs to avoid double counting.
+The optional annotations describe the actual value and each raw lookup.
+Without these options the existing audit format is unchanged.
+
+| Fields | Evidence and limits |
+| --- | --- |
+| Holding, Windup, Release, Recovery, Combo, Riposte, Thwack | The importer converts seconds to milliseconds. Untouched context rows stay in source units. |
+| Feint, HitSuccess, Blocked, WorldHit, Cooldown | The importer keeps the original numbers. Seconds are a candidate unit only. |
+| Range, alternate range, damage, stamina and negation | The measurement protocol and comparison model use cm, HP, stamina points and percent as applicable. |
+| Turn limits, DrawStrength, world hit percentages | The table alone does not establish the angular units, strength units or percentage scale. |
+| Hit and tip indicators, ComboFromBlocked | Preserve numeric codes. A zero or one does not establish a boolean contract. ComboFromBlocked is only a possible flag. |
+
+A literal label describes representation. For example, numeric `-1` can trigger
+a default lookup, while the string `"-1"` remains text. The string `"None"`
+is distinct from JSON null. Zero can trigger a legacy substitution for
+Riposte or Thwack, or survive unchanged. Read the operation steps for the
+actual decision. Boolean false, a missing field and an empty list are
+distinct. No missing parameter is inserted. Unresolved markers have no
+physical unit. Retained summaries keep unknown units. For calculated means,
+`minusOneInputs` records how many terms were −1, even for numeric flags.
 
 ## Using this in your own project
 Add the npm package to your project: https://www.npmjs.com/package/chivalry2-weapons
